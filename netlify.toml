@@ -1,0 +1,25 @@
+# PHEHSE 360 — Netlify configuration (frontend SPA)
+# The FastAPI backend is hosted separately (Railway); the SPA calls it via
+# VITE_API_BASE_URL, configured in the Netlify environment settings.
+# No secrets belong in this file.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# SPA fallback — react-router handles all client-side routes
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"

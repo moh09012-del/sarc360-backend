@@ -16,7 +16,7 @@ from app.core.config import settings
 from app.core.deps import AuthUser, DbSession
 from app.core.security import create_access_token, create_refresh_token, decode_access_token, hash_password, verify_password
 from app.models.tenant import Role, Tenant, UserRole
-from app.models.user import AuthRateLimit, User
+from app.models.user import AuthRateLimit, RefreshToken, User
 from app.schemas.auth import LoginRequest, RefreshRequest, SignupRequest, TokenResponse, UserRead
 from app.services.audit import log_event
 
@@ -24,6 +24,23 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 
 _MAX_LOGIN_ATTEMPTS = 5
 _BLOCK_WINDOW_SECONDS = 900  # 15 min
+
+
+async def _issue_refresh(db: DbSession, user_id: uuid.UUID, tenant_id: uuid.UUID) -> str:
+    """Create a refresh token and record its jti for rotation/revocation."""
+    from datetime import timedelta
+
+    token = create_refresh_token(user_id=user_id, tenant_id=tenant_id)
+    claims = decode_access_token(token)
+    db.add(RefreshToken(
+        tenant_id=tenant_id,
+        user_id=user_id,
+        jti=claims["jti"],
+        expires_at=datetime.now(tz=timezone.utc)
+        + timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+    ))
+    await db.flush()
+    return token
 
 
 # ── Rate limiting helpers ──────────────────────────────────────────────────────
@@ -156,7 +173,8 @@ async def signup(payload: SignupRequest, db: DbSession, request: Request) -> Tok
         user_type=user.user_type,
         client_id=user.client_id,
     )
-    refresh = create_refresh_token(user_id=user.id, tenant_id=payload.tenant_id)
+    refresh = await _issue_refresh(db, user.id, payload.tenant_id)
+    await db.commit()
     return TokenResponse(
         access_token=token,
         refresh_token=refresh,
@@ -211,7 +229,8 @@ async def login(payload: LoginRequest, db: DbSession, request: Request) -> Token
         user_type=user.user_type,
         client_id=user.client_id,
     )
-    refresh = create_refresh_token(user_id=user.id, tenant_id=payload.tenant_id)
+    refresh = await _issue_refresh(db, user.id, payload.tenant_id)
+    await db.commit()
     return TokenResponse(
         access_token=token,
         refresh_token=refresh,
@@ -252,12 +271,27 @@ async def refresh_token(payload: RefreshRequest, db: DbSession) -> TokenResponse
     user = user_res.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive.")
+    # Rotation: the presented refresh token must be a live, unrevoked jti
+    jti = claims.get("jti")
+    stored = (
+        await db.execute(
+            select(RefreshToken).where(RefreshToken.jti == jti)
+        )
+    ).scalar_one_or_none()
+    if stored is None or stored.revoked_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token revoked or unknown.",
+        )
     roles = await _get_user_roles(db, tenant_id, user_id)
     new_access = create_access_token(
         user_id=user_id, tenant_id=tenant_id,
         roles=roles, user_type=user.user_type, client_id=user.client_id,
     )
-    new_refresh = create_refresh_token(user_id=user_id, tenant_id=tenant_id)
+    new_refresh = await _issue_refresh(db, user_id, tenant_id)
+    stored.revoked_at = datetime.now(tz=timezone.utc)
+    stored.replaced_by_jti = decode_access_token(new_refresh)["jti"]
+    await db.commit()
     return TokenResponse(
         access_token=new_access,
         refresh_token=new_refresh,

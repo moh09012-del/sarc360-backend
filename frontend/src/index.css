@@ -1,0 +1,18 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--mantine-color-gray-0);
+}
+
+/* Wide tables scroll inside their container, never the page */
+.table-scroll {
+  overflow-x: auto;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
