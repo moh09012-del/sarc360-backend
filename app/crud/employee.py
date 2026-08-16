@@ -1,9 +1,11 @@
 """
 SARC360 ERP - Employee CRUD (async SQLAlchemy)
+
+Hardened for PHEHSE 360: every operation is tenant-scoped and numbering is
+race-safe via the shared counter service.
 """
 from __future__ import annotations
 
-import math
 import uuid
 from datetime import date, timedelta
 
@@ -12,29 +14,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.employee import Employee
 from app.schemas.employee import EmployeeCreate, EmployeeUpdate
+from app.services.hse.numbering import next_number
 
 
 class EmployeeCRUD:
-
-    # ── Helpers ───────────────────────────────────────────────────────────────
-    async def _next_employee_number(self, db: AsyncSession) -> str:
-        """Auto-generate EMP-001, EMP-002, ..."""
-        result = await db.execute(
-            select(func.count()).select_from(Employee)
-        )
-        count: int = result.scalar_one()
-        return f"EMP-{count + 1:03d}"
 
     # ── Create ────────────────────────────────────────────────────────────────
     async def create(
         self,
         db: AsyncSession,
         payload: EmployeeCreate,
+        *,
+        tenant_id: uuid.UUID,
         created_by: uuid.UUID | None = None,
     ) -> Employee:
         emp = Employee(
             **payload.model_dump(),
-            employee_number=await self._next_employee_number(db),
+            employee_number=await next_number(db, tenant_id, "EMP"),
+            tenant_id=tenant_id,
             created_by=created_by,
         )
         db.add(emp)
@@ -43,17 +40,24 @@ class EmployeeCRUD:
         return emp
 
     # ── Read one ──────────────────────────────────────────────────────────────
-    async def get(self, db: AsyncSession, employee_id: uuid.UUID) -> Employee | None:
+    async def get(
+        self, db: AsyncSession, employee_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> Employee | None:
         result = await db.execute(
-            select(Employee).where(Employee.id == employee_id)
+            select(Employee).where(
+                Employee.id == employee_id, Employee.tenant_id == tenant_id
+            )
         )
         return result.scalar_one_or_none()
 
     async def get_by_iqama(
-        self, db: AsyncSession, iqama_number: str
+        self, db: AsyncSession, iqama_number: str, tenant_id: uuid.UUID
     ) -> Employee | None:
         result = await db.execute(
-            select(Employee).where(Employee.iqama_number == iqama_number)
+            select(Employee).where(
+                Employee.iqama_number == iqama_number,
+                Employee.tenant_id == tenant_id,
+            )
         )
         return result.scalar_one_or_none()
 
@@ -62,6 +66,7 @@ class EmployeeCRUD:
         self,
         db: AsyncSession,
         *,
+        tenant_id: uuid.UUID,
         status: str | None = None,
         department: str | None = None,
         nationality: str | None = None,
@@ -69,7 +74,7 @@ class EmployeeCRUD:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Employee], int]:
-        query = select(Employee)
+        query = select(Employee).where(Employee.tenant_id == tenant_id)
 
         if status:
             query = query.where(Employee.status == status)
@@ -138,6 +143,7 @@ class EmployeeCRUD:
     async def list_expiring_iqama(
         self,
         db: AsyncSession,
+        tenant_id: uuid.UUID,
         within_days: int = 60,
     ) -> list[Employee]:
         today = date.today()
@@ -145,6 +151,7 @@ class EmployeeCRUD:
         result = await db.execute(
             select(Employee)
             .where(
+                Employee.tenant_id == tenant_id,
                 Employee.status == "active",
                 Employee.iqama_expiry_date.isnot(None),
                 Employee.iqama_expiry_date <= threshold,

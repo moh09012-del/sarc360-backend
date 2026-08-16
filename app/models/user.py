@@ -85,6 +85,30 @@ class AuthVerificationCode(UUIDMixin, Base):
     )
 
 
+class RefreshToken(UUIDMixin, Base):
+    """Issued refresh tokens — enables rotation and revocation (jti tracked)."""
+
+    __tablename__ = "auth_refresh_tokens"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    jti: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    replaced_by_jti: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    __table_args__ = (
+        Index("ix_refresh_tokens_user", "tenant_id", "user_id"),
+    )
+
+
 class AuthRateLimit(Base):
     """حدود معدل الطلبات لحماية المصادقة."""
     __tablename__ = "auth_rate_limits"

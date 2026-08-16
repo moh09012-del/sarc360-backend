@@ -61,8 +61,13 @@ class Settings(BaseSettings):
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
 
+    # ── File storage (documents / evidence) ──────────────────────────────────
+    UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_MB: int = 20
+
     # ── CORS ─────────────────────────────────────────────────────────────────
-    # Include localhost ports used by the HTML frontend + Next.js dev server
+    # Local dev defaults; production origins (Netlify domain) are supplied via
+    # the CORS_ORIGINS env var as a JSON list.
     CORS_ORIGINS: list[str] = [
         "http://localhost:3000",
         "http://localhost:5173",
@@ -79,3 +84,12 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# Refuse to boot production with the placeholder signing key.
+if settings.ENVIRONMENT == "production" and (
+    not settings.SECRET_KEY or "change-me" in settings.SECRET_KEY
+):
+    raise RuntimeError(
+        "SECRET_KEY must be set to a strong random value in production "
+        "(generate with: openssl rand -hex 32)"
+    )

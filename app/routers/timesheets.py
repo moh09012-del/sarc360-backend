@@ -143,7 +143,7 @@ async def approve_timesheet(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Cannot approve a timesheet with zero total hours.",
         )
-    updated = await timesheet_crud.approve(db, ts, payload.approved_by)
+    updated = await timesheet_crud.approve(db, ts, cu.user_id)
     await log_event(db, tenant_id=cu.tenant_id, actor_user_id=cu.user_id,
                     action="approve", entity_type="timesheets", entity_id=ts.id)
     return TimesheetRead.model_validate(updated)

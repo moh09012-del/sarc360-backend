@@ -64,6 +64,7 @@ async def create_invoice(
     cu: AuthUser,
     db: DbSession,
 ) -> InvoiceRead:
+    cu.require_role("super_admin", "finance_hr")
     # Inject tenant_id from JWT — never trust client
     invoice = await invoice_crud.create(db, payload, tenant_id=cu.tenant_id, created_by=cu.user_id)
     await log_event(db, tenant_id=cu.tenant_id, actor_user_id=cu.user_id,
@@ -91,6 +92,7 @@ async def update_invoice(
     cu: AuthUser,
     db: DbSession,
 ) -> InvoiceRead:
+    cu.require_role("super_admin", "finance_hr")
     invoice = await invoice_crud.get(db, invoice_id)
     if not invoice:
         raise HTTPException(status_code=404, detail="Invoice not found.")

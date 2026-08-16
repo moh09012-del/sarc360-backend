@@ -42,6 +42,9 @@ async def get_current_user(
 ) -> CurrentUser:
     try:
         payload = decode_access_token(credentials.credentials)
+        # Refresh tokens must never authenticate API calls.
+        if payload.get("typ") != "access":
+            raise ValueError("not an access token")
         return CurrentUser(payload)
     except (JWTError, KeyError, ValueError):
         raise HTTPException(

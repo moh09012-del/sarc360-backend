@@ -34,7 +34,7 @@ router = APIRouter(prefix="/import", tags=["Import/Export"])
 
 
 @router.get("/templates/employees", summary="Download employees template")
-async def download_employees_template():
+async def download_employees_template(cu: AuthUser):
     """Download Employees import template (Excel)."""
     content = create_employees_template()
     return StreamingResponse(
@@ -45,7 +45,7 @@ async def download_employees_template():
 
 
 @router.get("/templates/clients", summary="Download clients template")
-async def download_clients_template():
+async def download_clients_template(cu: AuthUser):
     """Download Clients import template (Excel)."""
     content = create_clients_template()
     return StreamingResponse(
@@ -56,7 +56,7 @@ async def download_clients_template():
 
 
 @router.get("/templates/projects", summary="Download projects template")
-async def download_projects_template():
+async def download_projects_template(cu: AuthUser):
     """Download Projects import template (Excel)."""
     content = create_projects_template()
     return StreamingResponse(
@@ -67,7 +67,7 @@ async def download_projects_template():
 
 
 @router.get("/templates/timesheets", summary="Download timesheets template")
-async def download_timesheets_template():
+async def download_timesheets_template(cu: AuthUser):
     """Download Timesheets import template (Excel)."""
     content = create_timesheets_template()
     return StreamingResponse(
@@ -78,7 +78,7 @@ async def download_timesheets_template():
 
 
 @router.get("/templates/expenses", summary="Download expenses template")
-async def download_expenses_template():
+async def download_expenses_template(cu: AuthUser):
     """Download Expenses import template (Excel)."""
     content = create_expenses_template()
     return StreamingResponse(
@@ -95,13 +95,13 @@ async def download_expenses_template():
 
 @router.post("/employees", summary="Import employees from Excel")
 async def import_employees(
+    cu: AuthUser,
     file: UploadFile = File(...),
-    cu: AuthUser = None,
     db: AsyncSession = Depends(get_db),
 ):
     """
     Upload employees.xlsx to import multiple employees.
-    
+
     Response:
     {
         "total_rows": 10,
@@ -116,9 +116,10 @@ async def import_employees(
         ]
     }
     """
+    cu.require_role("super_admin", "finance_hr", "hse_manager")
     try:
         content = await file.read()
-        result = await import_employees_excel(db, content, cu.tenant_id if cu else None, cu.user_id if cu else None)
+        result = await import_employees_excel(db, content, tenant_id=cu.tenant_id, created_by=cu.user_id)
         return result.to_dict()
     except Exception as e:
         raise HTTPException(
@@ -129,14 +130,15 @@ async def import_employees(
 
 @router.post("/clients", summary="Import clients from Excel")
 async def import_clients(
+    cu: AuthUser,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload clients.xlsx to import multiple clients."""
+    cu.require_role("super_admin", "finance_hr", "hse_manager")
     try:
         content = await file.read()
-        # For now, use a default tenant/user. In production, get from AuthUser
-        result = await import_clients_excel(db, content, None, None)
+        result = await import_clients_excel(db, content, tenant_id=cu.tenant_id, created_by=cu.user_id)
         return result.to_dict()
     except Exception as e:
         raise HTTPException(
@@ -147,13 +149,15 @@ async def import_clients(
 
 @router.post("/projects", summary="Import projects from Excel")
 async def import_projects(
+    cu: AuthUser,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload projects.xlsx to import multiple projects."""
+    cu.require_role("super_admin", "finance_hr", "hse_manager")
     try:
         content = await file.read()
-        result = await import_projects_excel(db, content, None, None)
+        result = await import_projects_excel(db, content, tenant_id=cu.tenant_id, created_by=cu.user_id)
         return result.to_dict()
     except Exception as e:
         raise HTTPException(
@@ -164,13 +168,15 @@ async def import_projects(
 
 @router.post("/timesheets", summary="Import timesheets from Excel")
 async def import_timesheets(
+    cu: AuthUser,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload timesheets.xlsx to import multiple timesheets."""
+    cu.require_role("super_admin", "finance_hr", "hse_manager")
     try:
         content = await file.read()
-        result = await import_timesheets_excel(db, content, None, None)
+        result = await import_timesheets_excel(db, content, tenant_id=cu.tenant_id, created_by=cu.user_id)
         return result.to_dict()
     except Exception as e:
         raise HTTPException(
@@ -181,13 +187,15 @@ async def import_timesheets(
 
 @router.post("/expenses", summary="Import expenses from Excel")
 async def import_expenses(
+    cu: AuthUser,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
 ):
     """Upload expenses.xlsx to import multiple expenses."""
+    cu.require_role("super_admin", "finance_hr", "hse_manager")
     try:
         content = await file.read()
-        result = await import_expenses_excel(db, content, None, None)
+        result = await import_expenses_excel(db, content, tenant_id=cu.tenant_id, created_by=cu.user_id)
         return result.to_dict()
     except Exception as e:
         raise HTTPException(

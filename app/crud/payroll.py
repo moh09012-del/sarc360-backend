@@ -23,6 +23,8 @@ class PayrollCRUD:
 
     async def create(
         self, db: AsyncSession, payload: PayrollCreate,
+        *,
+        tenant_id: uuid.UUID,
         created_by: uuid.UUID | None = None,
     ) -> PayrollRun:
         data = payload.model_dump()
@@ -40,6 +42,7 @@ class PayrollCRUD:
             payroll_number=await self._next_number(db, period_str),
             gross_salary_sar=gross,
             net_salary_sar=net,
+            tenant_id=tenant_id,
             created_by=created_by,
         )
         db.add(run)
@@ -47,18 +50,25 @@ class PayrollCRUD:
         await db.refresh(run)
         return run
 
-    async def get(self, db: AsyncSession, run_id: uuid.UUID) -> PayrollRun | None:
-        result = await db.execute(select(PayrollRun).where(PayrollRun.id == run_id))
+    async def get(
+        self, db: AsyncSession, run_id: uuid.UUID, tenant_id: uuid.UUID
+    ) -> PayrollRun | None:
+        result = await db.execute(
+            select(PayrollRun).where(
+                PayrollRun.id == run_id, PayrollRun.tenant_id == tenant_id
+            )
+        )
         return result.scalar_one_or_none()
 
     async def list(
         self, db: AsyncSession, *,
+        tenant_id: uuid.UUID,
         employee_id: uuid.UUID | None = None,
         status: str | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[PayrollRun], int]:
-        query = select(PayrollRun)
+        query = select(PayrollRun).where(PayrollRun.tenant_id == tenant_id)
         if employee_id:
             query = query.where(PayrollRun.employee_id == employee_id)
         if status:
@@ -111,13 +121,14 @@ class PayrollCRUD:
         return run
 
     async def wps_export(
-        self, db: AsyncSession, pay_period_start: str,
+        self, db: AsyncSession, pay_period_start: str, tenant_id: uuid.UUID,
     ) -> list[dict]:
         """Generate WPS-compatible records for a pay period."""
         result = await db.execute(
             select(PayrollRun).where(
                 PayrollRun.pay_period_start == pay_period_start,
                 PayrollRun.status == "approved",
+                PayrollRun.tenant_id == tenant_id,
             )
         )
         runs = result.scalars().all()

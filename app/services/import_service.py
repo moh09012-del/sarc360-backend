@@ -2,6 +2,7 @@
 SARC360 ERP — Excel Data Import Service
 خدمة استيراد بيانات Excel
 """
+import io
 import uuid
 from datetime import datetime, date
 from decimal import Decimal
@@ -58,7 +59,7 @@ async def import_employees_excel(
     result = ImportResult()
 
     try:
-        wb = load_workbook(filename=file_bytes, data_only=True)
+        wb = load_workbook(filename=io.BytesIO(file_bytes), data_only=True)
         ws = wb.active
     except Exception as e:
         result.add_error(0, f"Invalid Excel file: {str(e)}")
@@ -130,15 +131,17 @@ async def import_employees_excel(
                 housing_allowance_sar=housing_allowance,
                 transport_allowance_sar=transport_allowance,
                 status=status or "active",
-                tenant_id=tenant_id,
             )
 
             # Create in DB
-            emp = await employee_crud.create(db, emp_create, created_by=created_by)
+            emp = await employee_crud.create(
+                db, emp_create, tenant_id=tenant_id, created_by=created_by
+            )
             result.success_rows += 1
             await db.commit()
 
         except Exception as e:
+            await db.rollback()
             result.add_error(row_idx, f"Error creating employee: {str(e)}", {"row": row})
             continue
 
@@ -155,7 +158,7 @@ async def import_clients_excel(
     result = ImportResult()
 
     try:
-        wb = load_workbook(filename=file_bytes, data_only=True)
+        wb = load_workbook(filename=io.BytesIO(file_bytes), data_only=True)
         ws = wb.active
     except Exception as e:
         result.add_error(0, f"Invalid Excel file: {str(e)}")
@@ -201,6 +204,7 @@ async def import_clients_excel(
             result.success_rows += 1
 
         except Exception as e:
+            await db.rollback()
             result.add_error(row_idx, f"Error creating client: {str(e)}", {"row": row})
             continue
 
@@ -218,7 +222,7 @@ async def import_projects_excel(
     result = ImportResult()
 
     try:
-        wb = load_workbook(filename=file_bytes, data_only=True)
+        wb = load_workbook(filename=io.BytesIO(file_bytes), data_only=True)
         ws = wb.active
     except Exception as e:
         result.add_error(0, f"Invalid Excel file: {str(e)}")
@@ -293,6 +297,7 @@ async def import_projects_excel(
             result.success_rows += 1
 
         except Exception as e:
+            await db.rollback()
             result.add_error(row_idx, f"Error creating project: {str(e)}", {"row": row})
             continue
 
@@ -310,7 +315,7 @@ async def import_timesheets_excel(
     result = ImportResult()
 
     try:
-        wb = load_workbook(filename=file_bytes, data_only=True)
+        wb = load_workbook(filename=io.BytesIO(file_bytes), data_only=True)
         ws = wb.active
     except Exception as e:
         result.add_error(0, f"Invalid Excel file: {str(e)}")
@@ -410,6 +415,7 @@ async def import_timesheets_excel(
             result.success_rows += 1
 
         except Exception as e:
+            await db.rollback()
             result.add_error(row_idx, f"Error creating timesheet: {str(e)}", {"row": row})
             continue
 
@@ -427,7 +433,7 @@ async def import_expenses_excel(
     result = ImportResult()
 
     try:
-        wb = load_workbook(filename=file_bytes, data_only=True)
+        wb = load_workbook(filename=io.BytesIO(file_bytes), data_only=True)
         ws = wb.active
     except Exception as e:
         result.add_error(0, f"Invalid Excel file: {str(e)}")
@@ -500,6 +506,7 @@ async def import_expenses_excel(
             result.success_rows += 1
 
         except Exception as e:
+            await db.rollback()
             result.add_error(row_idx, f"Error creating expense: {str(e)}", {"row": row})
             continue
 

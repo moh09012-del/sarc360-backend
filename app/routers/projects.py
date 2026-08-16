@@ -24,6 +24,7 @@ from app.schemas.project import (
     ProjectRead,
     ProjectUpdate,
 )
+from app.services.audit import log_event
 
 router = APIRouter(prefix="/projects", tags=["Projects"])
 
@@ -73,6 +74,8 @@ async def create_project(
     cu: AuthUser,
     db: DbSession,
 ) -> ProjectRead:
+    cu.require_role("super_admin", "finance_hr", "projects", "hse_manager")
+
     # Auto-generate project_number
     count_res = await db.execute(select(func.count()).select_from(Project).where(Project.tenant_id == cu.tenant_id))
     count = count_res.scalar_one()
@@ -86,6 +89,15 @@ async def create_project(
     )
     db.add(project)
     await db.flush()
+    await log_event(
+        db,
+        tenant_id=cu.tenant_id,
+        actor_user_id=cu.user_id,
+        action="create",
+        entity_type="projects",
+        entity_id=project.id,
+        after_data=payload.model_dump(mode="json"),
+    )
     await db.commit()
     await db.refresh(project)
     return ProjectRead.model_validate(project)
@@ -113,16 +125,29 @@ async def update_project(
     cu: AuthUser,
     db: DbSession,
 ) -> ProjectRead:
+    cu.require_role("super_admin", "finance_hr", "projects", "hse_manager")
     result = await db.execute(
         select(Project).where(Project.id == project_id, Project.tenant_id == cu.tenant_id)
     )
     project = result.scalar_one_or_none()
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
+    before = {c.key: getattr(project, c.key) for c in project.__table__.columns}
+
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(project, field, value)
     project.updated_by = cu.user_id
     await db.flush()
+    await log_event(
+        db,
+        tenant_id=cu.tenant_id,
+        actor_user_id=cu.user_id,
+        action="update",
+        entity_type="projects",
+        entity_id=project.id,
+        before_data={k: str(v) for k, v in before.items()},
+        after_data=payload.model_dump(mode="json", exclude_unset=True),
+    )
     await db.commit()
     await db.refresh(project)
     return ProjectRead.model_validate(project)
@@ -134,6 +159,7 @@ async def cancel_project(
     cu: AuthUser,
     db: DbSession,
 ) -> None:
+    cu.require_role("super_admin", "finance_hr", "projects", "hse_manager")
     result = await db.execute(
         select(Project).where(Project.id == project_id, Project.tenant_id == cu.tenant_id)
     )
@@ -145,4 +171,12 @@ async def cancel_project(
     project.status = "cancelled"
     project.updated_by = cu.user_id
     await db.flush()
+    await log_event(
+        db,
+        tenant_id=cu.tenant_id,
+        actor_user_id=cu.user_id,
+        action="cancel",
+        entity_type="projects",
+        entity_id=project.id,
+    )
     await db.commit()

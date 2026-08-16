@@ -31,6 +31,26 @@ MODULES = [
     "users",           # user management
     "audit_log",       # view audit events
     "settings",        # tenant settings
+    # ── PHEHSE 360 HSE modules ────────────────────────────────────────────
+    "hse_master",       # sites, locations, departments, activities, assets
+    "hse_persons",      # unified person registry
+    "hse_contractors",
+    "hse_training",     # courses, requirements, records
+    "hse_risk",         # hazards, risk register, matrix config
+    "hse_jsa",
+    "hse_ppe",
+    "hse_permits",
+    "hse_inspections",
+    "hse_observations",
+    "hse_incidents",
+    "hse_actions",      # central CAPA engine
+    "hse_audits",
+    "hse_compliance",
+    "hse_emergency",
+    "hse_environment",
+    "hse_documents",
+    "hse_kpi",          # KPI definitions + dashboards
+    "hse_admin",        # lookups, notification rules, matrix config
 ]
 
 
@@ -58,6 +78,16 @@ class PermissionTemplate(UUIDMixin, TimestampMixin, Base):
     can_approve: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     can_post: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     can_export: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # PHEHSE 360 additions (server_default so the migration is safe on live rows)
+    can_delete: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    can_close: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    can_admin: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
 
     __table_args__ = (
         UniqueConstraint("role_code", "module", name="uq_perm_role_module"),

@@ -132,8 +132,10 @@ async def signup(payload: SignupRequest, db: DbSession, request: Request) -> Tok
     db.add(user)
     await db.flush()
 
-    # Assign default role based on user_type
-    role_code_map = {"staff": "finance_hr", "employee": "employee", "client": "client"}
+    # Assign default role based on user_type.
+    # Self-signup NEVER grants privileged roles — an admin elevates users
+    # afterwards via the RBAC module.
+    role_code_map = {"staff": "employee", "employee": "employee", "client": "client"}
     role_code = role_code_map.get(payload.user_type, "employee")
     role_res = await db.execute(select(Role).where(Role.code == role_code))
     role = role_res.scalar_one_or_none()
