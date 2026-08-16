@@ -300,7 +300,7 @@ async def test_journey_audit_to_action(app_client, tenant_a, world):
     assert r.status_code == 200, r.text
 
     detail = await _get(app_client, f"/api/v1/hse/audits/{aid}", h)
-    items = detail.get("checklist_items") or detail.get("items")
+    items = detail.get("checklist") or detail.get("checklist_items") or detail.get("items")
     assert items and len(items) == 2
     r = await app_client.patch(f"/api/v1/hse/audits/{aid}/checklist/{items[0]['id']}",
                                json={"result": "conform"}, headers=auditor)

@@ -127,6 +127,9 @@ def _action_column(action: str) -> str | None:
         "approve": "can_approve",
         "post": "can_post",
         "export": "can_export",
+        "delete": "can_delete",
+        "close": "can_close",
+        "admin": "can_admin",
     }
     return mapping.get(action)
 

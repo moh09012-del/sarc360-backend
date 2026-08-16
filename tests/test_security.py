@@ -14,38 +14,29 @@ PUBLIC_PATHS = {"/health", "/docs", "/redoc", "/openapi.json",
 
 
 async def test_all_api_routes_require_auth(app_client):
+    """Every /api/v1 path in the OpenAPI schema must reject anonymous calls."""
+    import re
+
     from app.main import app
 
+    spec = app.openapi()
     checked = 0
-    for route in app.routes:
-        path = getattr(route, "path", "")
-        methods = getattr(route, "methods", set()) or set()
+    for path, ops in spec["paths"].items():
         if not path.startswith("/api/v1") or path in PUBLIC_PATHS:
             continue
-        method = next(iter(m for m in methods if m != "HEAD"), None)
-        if method is None:
-            continue
-        concrete = path
-        for part in ("{entity_id}", "{permit_id}", "{incident_id}", "{person_id}",
-                     "{risk_id}", "{jsa_id}", "{audit_id}", "{action_id}", "{drill_id}",
-                     "{inspection_id}", "{document_id}", "{control_id}", "{isolation_id}",
-                     "{item_id}", "{course_id}", "{ppe_item_id}", "{employee_id}",
-                     "{project_id}", "{timesheet_id}", "{invoice_id}", "{run_id}",
-                     "{client_id}", "{contract_id}", "{supplier_id}", "{expense_id}",
-                     "{finding_id}", "{step_no}", "{notification_id}", "{review_id}",
-                     "{template_id}", "{rate_id}", "{user_id}"):
-            concrete = concrete.replace(part, "00000000-0000-0000-0000-000000000099"
-                                        if "no" not in part else "1")
-        # replace any remaining {param} generically
-        import re
-        concrete = re.sub(r"\{[^}]+\}", "00000000-0000-0000-0000-000000000099", concrete)
-
-        resp = await app_client.request(method, concrete)
-        assert resp.status_code in (401, 403), (
-            f"UNPROTECTED ROUTE: {method} {path} → {resp.status_code}"
-        )
-        checked += 1
-    assert checked > 100, f"sweep looks broken — only {checked} routes checked"
+        for method in ops:
+            if method not in ("get", "post", "put", "patch", "delete"):
+                continue
+            concrete = re.sub(
+                r"\{step_no\}", "1",
+                re.sub(r"\{[^}]+\}", "00000000-0000-0000-0000-000000000099", path),
+            )
+            resp = await app_client.request(method.upper(), concrete)
+            assert resp.status_code in (401, 403), (
+                f"UNPROTECTED ROUTE: {method.upper()} {path} → {resp.status_code}"
+            )
+            checked += 1
+    assert checked > 150, f"sweep looks broken — only {checked} routes checked"
 
 
 async def test_refresh_token_rejected_as_access(app_client, tenant_a):
