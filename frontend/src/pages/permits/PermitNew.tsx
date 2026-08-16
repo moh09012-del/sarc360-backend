@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
-  Alert, Badge, Button, Group, List, Paper, Select, Stack, Text, TextInput,
+  Alert, Badge, Button, Group, Paper, Select, Stack, Text, TextInput,
   Textarea, Title,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";

@@ -4,7 +4,7 @@ import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Alert, Badge, Button, Center, Grid, Group, Loader, Modal, NumberInput,
-  SimpleGrid, Table, Text, Textarea, TextInput,
+  SimpleGrid, Table, Text, TextInput,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { api } from "../../api/client";
