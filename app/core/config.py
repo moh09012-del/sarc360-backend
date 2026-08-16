@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_MB: int = 20
 
+    # ── First-boot bootstrap (all idempotent; safe on every start) ────────────
+    AUTO_SEED_TENANT: str = ""      # tenant slug to seed HSE config for, e.g. sarc-001
+    AUTO_SEED_DEMO: bool = False    # also create demo sites/activities/contractors
+    ADMIN_EMAIL: str = ""           # ensure a super_admin user exists with these
+    ADMIN_PASSWORD: str = ""        # credentials (change after first login)
+
     # ── CORS ─────────────────────────────────────────────────────────────────
     # Local dev defaults; production origins (Netlify domain) are supplied via
     # the CORS_ORIGINS env var as a JSON list.

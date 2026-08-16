@@ -1,8 +1,39 @@
 # PHEHSE 360 — Production deployment
 
-## Topology
+## Fastest path: ONE Railway service (~5 minutes)
 
-- **Frontend** — Netlify, builds `frontend/` (config: `netlify.toml`).
+The Docker image now builds the React SPA and serves it from the FastAPI
+process, so a single Railway service is the complete website — no Netlify
+required. On boot the container migrates the database, seeds the HSE
+configuration and creates the admin login, all idempotently.
+
+1. https://railway.app → **New Project → Deploy from GitHub repo** →
+   `moh09012-del/sarc360-backend`, branch `claude/phehse-erp-build-75eicu`
+   (or `main` after merging).
+2. Service → **Variables** → paste:
+
+   ```
+   DATABASE_URL      = <your Postgres URL — Supabase, or add Railway Postgres>
+   SECRET_KEY        = <output of: openssl rand -hex 32>
+   ENVIRONMENT       = production
+   AUTO_SEED_TENANT  = sarc-001
+   AUTO_SEED_DEMO    = true
+   ADMIN_EMAIL       = <your email>
+   ADMIN_PASSWORD    = <a strong password>
+   UPLOAD_DIR        = /data/uploads
+   ```
+
+3. Service → **Settings → Networking → Generate Domain**, and attach a
+   **Volume** mounted at `/data`.
+4. Open `https://<your-domain>.up.railway.app` and sign in with
+   ADMIN_EMAIL / ADMIN_PASSWORD.
+
+Every later `git push` redeploys automatically.
+
+## Topology (split option)
+
+- **Frontend** — optionally Netlify, builds `frontend/` (config: `netlify.toml`)
+  with `VITE_API_BASE_URL` pointing at the backend.
 - **Backend** — Railway, builds the root `Dockerfile` (config: `railway.json`).
   The container runs `alembic upgrade head` then binds uvicorn to `$PORT`.
 - **Database** — the existing PostgreSQL instance (Supabase project already
