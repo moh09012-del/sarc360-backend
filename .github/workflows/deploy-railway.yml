@@ -1,0 +1,138 @@
+name: Deploy to Railway
+
+# One-click provisioning + deployment, driven entirely from CI so the
+# repository owner never touches a terminal. Trigger with a Railway account
+# token; the job creates (or reuses) the project, Postgres, variables,
+# volume and public domain, deploys, then verifies /health and login.
+
+on:
+  workflow_dispatch:
+    inputs:
+      railway_token:
+        description: "Railway account token (Account Settings → Tokens)"
+        required: true
+      admin_email:
+        description: "Admin login email"
+        required: true
+        default: "moh09012@gmail.com"
+      admin_password:
+        description: "Admin login password (change after first login)"
+        required: true
+        default: "Phehse360@Sarc!2026"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Provision project + Postgres
+        env:
+          RAILWAY_API_TOKEN: ${{ github.event.inputs.railway_token }}
+        run: |
+          set -x
+          railway whoami
+          # Reuse the project if a previous run created it; otherwise create.
+          if railway link --project phehse360 2>/dev/null; then
+            echo "Linked existing project"
+          else
+            railway init --name phehse360
+          fi
+          railway add --database postgres || echo "postgres may already exist"
+          sleep 10
+          railway status || true
+
+      - name: Deploy application service
+        env:
+          RAILWAY_API_TOKEN: ${{ github.event.inputs.railway_token }}
+        run: |
+          set -x
+          # First deploy creates the service from this checkout (Dockerfile build).
+          railway up --detach --service phehse360-app 2>/dev/null \
+            || railway add --service phehse360-app \
+            || true
+          railway up --detach --service phehse360-app
+
+      - name: Configure variables
+        env:
+          RAILWAY_API_TOKEN: ${{ github.event.inputs.railway_token }}
+        run: |
+          set -x
+          SECRET_KEY=$(openssl rand -hex 32)
+          # Resolve the real Postgres URL from the database service and copy it
+          # to the app (private networking URL preferred, public as fallback).
+          DB_URL=$(railway variables --service Postgres --kv 2>/dev/null | grep -E '^DATABASE_URL=' | head -1 | cut -d= -f2- || true)
+          if [ -z "$DB_URL" ]; then
+            DB_URL=$(railway variables --service Postgres --kv 2>/dev/null | grep -E '^DATABASE_PUBLIC_URL=' | head -1 | cut -d= -f2- || true)
+          fi
+          echo "DB URL resolved: ${DB_URL:+yes}"
+          railway variables --service phehse360-app \
+            --set "DATABASE_URL=${DB_URL}" \
+            --set "SECRET_KEY=${SECRET_KEY}" \
+            --set "ENVIRONMENT=production" \
+            --set "AUTO_SEED_TENANT=sarc-001" \
+            --set "AUTO_SEED_DEMO=true" \
+            --set "ADMIN_EMAIL=${{ github.event.inputs.admin_email }}" \
+            --set "ADMIN_PASSWORD=${{ github.event.inputs.admin_password }}" \
+            --set "UPLOAD_DIR=/data/uploads" \
+            --skip-deploys
+          # Persistent storage for uploaded documents (best-effort).
+          railway volume add --service phehse360-app --mount-path /data || echo "volume step skipped"
+          # Redeploy with the variables in place.
+          railway up --detach --service phehse360-app
+
+      - name: Generate public domain
+        id: domain
+        env:
+          RAILWAY_API_TOKEN: ${{ github.event.inputs.railway_token }}
+        run: |
+          set -x
+          OUT=$(railway domain --service phehse360-app 2>&1 || true)
+          echo "$OUT"
+          URL=$(echo "$OUT" | grep -oE 'https://[a-z0-9.-]+\.up\.railway\.app' | head -1)
+          if [ -z "$URL" ]; then
+            OUT=$(railway domain --service phehse360-app 2>&1 || true)
+            echo "$OUT"
+            URL=$(echo "$OUT" | grep -oE 'https://[a-z0-9.-]+\.up\.railway\.app' | head -1)
+          fi
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "### 🌍 Site URL: $URL" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify production (health + login)
+        env:
+          SITE_URL: ${{ steps.domain.outputs.url }}
+          ADMIN_EMAIL: ${{ github.event.inputs.admin_email }}
+          ADMIN_PASSWORD: ${{ github.event.inputs.admin_password }}
+        run: |
+          set -e
+          echo "Waiting for $SITE_URL/health ..."
+          for i in $(seq 1 60); do
+            STATUS=$(curl -s -o /tmp/health -w '%{http_code}' "$SITE_URL/health" || true)
+            if [ "$STATUS" = "200" ] && grep -q '"status":"ok"' /tmp/health; then
+              echo "HEALTH OK:"; cat /tmp/health; break
+            fi
+            echo "attempt $i: $STATUS"; sleep 10
+          done
+          grep -q '"status":"ok"' /tmp/health
+
+          echo "Verifying SPA is served..."
+          curl -s "$SITE_URL/" | grep -q "PHEHSE 360"
+
+          echo "Verifying admin login..."
+          CODE=$(curl -s -o /tmp/login -w '%{http_code}' -X POST "$SITE_URL/auth/login" \
+            -H 'Content-Type: application/json' \
+            -d "{\"tenant_id\":\"00000001-0000-0000-0000-000000000001\",\"email\":\"$ADMIN_EMAIL\",\"password\":\"$ADMIN_PASSWORD\"}")
+          echo "login HTTP $CODE"
+          [ "$CODE" = "200" ] && grep -q access_token /tmp/login
+
+          {
+            echo "## ✅ PHEHSE 360 is LIVE"
+            echo ""
+            echo "**URL:** $SITE_URL"
+            echo ""
+            echo "**Login:** $ADMIN_EMAIL (password from the run input — change it after first login)"
+          } >> "$GITHUB_STEP_SUMMARY"
